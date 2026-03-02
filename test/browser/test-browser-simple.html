@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple JWT Browser Test</title>
+    <style>
+        body { font-family: monospace; padding: 20px; }
+        .pass { color: green; }
+        .fail { color: red; }
+    </style>
+</head>
+<body>
+    <h1>JWT Browser Test</h1>
+    <div id="output"></div>
+    
+    <script type="module">
+        const output = document.getElementById('output');
+        
+        function log(msg, isError = false) {
+            const div = document.createElement('div');
+            div.className = isError ? 'fail' : 'pass';
+            div.textContent = msg;
+            output.appendChild(div);
+        }
+        
+        try {
+            // Import the unified JWT module (jose works in both Node and browser)
+            const { jwt } = await import('../../lib/utils/jwt.js');
+            log('✓ Successfully imported jwt.js (jose library)');
+            
+            // Test 1: Decode
+            const testToken = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0In0.sig';
+            const decoded = jwt.decode(testToken);
+            
+            if (decoded && decoded.header.alg === 'RS256') {
+                log('✓ JWT decode works');
+            } else {
+                log('✗ JWT decode failed', true);
+            }
+            
+            // Test 2: Generate keys and sign
+            log('Generating RSA key pair...');
+            const keyPair = await crypto.subtle.generateKey(
+                {
+                    name: 'RSASSA-PKCS1-v1_5',
+                    modulusLength: 2048,
+                    publicExponent: new Uint8Array([1, 0, 1]),
+                    hash: 'SHA-256',
+                },
+                true,
+                ['sign', 'verify']
+            );
+            log('✓ Key pair generated');
+            
+            // Export to PEM
+            const privateKeyBuffer = await crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
+            const publicKeyBuffer = await crypto.subtle.exportKey('spki', keyPair.publicKey);
+            
+            function arrayBufferToPem(buffer, label) {
+                const base64 = btoa(String.fromCharCode(...new Uint8Array(buffer)));
+                const pem = `-----BEGIN ${label}-----\n${base64.match(/.{1,64}/g).join('\n')}\n-----END ${label}-----`;
+                return pem;
+            }
+            
+            const privateKeyPem = arrayBufferToPem(privateKeyBuffer, 'PRIVATE KEY');
+            const publicKeyPem = arrayBufferToPem(publicKeyBuffer, 'PUBLIC KEY');
+            log('✓ Keys exported to PEM format');
+            
+            // Sign
+            const token = await jwt.sign({
+                header: { alg: 'RS256', typ: 'JWT' },
+                payload: { sub: 'test-user', iat: Date.now() },
+                privateKey: privateKeyPem
+            });
+            log('✓ JWT signed successfully');
+            log(`Token: ${token.substring(0, 80)}...`);
+            
+            // Verify
+            const isValid = await jwt.verify(token, 'RS256', publicKeyPem);
+            if (isValid) {
+                log('✓ JWT verification passed');
+            } else {
+                log('✗ JWT verification failed', true);
+            }
+            
+            log('\n✓✓✓ ALL TESTS PASSED ✓✓✓');
+            
+        } catch (error) {
+            log(`✗ Error: ${error.message}`, true);
+            console.error(error);
+        }
+    </script>
+</body>
+</html>

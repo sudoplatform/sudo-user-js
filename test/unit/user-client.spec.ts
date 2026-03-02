@@ -27,9 +27,9 @@ import { LocalAuthenticationProvider } from '../../src/user/auth-provider'
 import { ApiClient } from '../../src/client/apiClient'
 import { DefaultKeyManager } from '../../src/core/key-manager'
 import { userKeyNames } from '../../src/user/user-key-names'
-import * as jws from 'jws'
+import { jwt, SignOptions } from '../../src/utils/jwt'
 
-const generateKeyPairAsync = promisify(generateKeyPair)
+const generateKeyPairAsync = promisify(generateKeyPair) as any
 
 const globalAny: any = global
 globalAny.WebSocket = require('ws')
@@ -134,7 +134,7 @@ describe('SudoUserClient', () => {
       )
       userClient.setAuthUI(authUI)
 
-      expect(() => userClient.presentFederatedSignInUI()).toThrowError(
+      expect(() => userClient.presentFederatedSignInUI()).toThrow(
         AuthenticationError,
       )
     })
@@ -153,7 +153,7 @@ describe('SudoUserClient', () => {
       )
       userClient.setAuthUI(authUI)
 
-      expect(() => userClient.presentFederatedSignInUI()).toThrowError(
+      expect(() => userClient.presentFederatedSignInUI()).toThrow(
         AuthenticationError,
       )
     })
@@ -193,14 +193,14 @@ describe('SudoUserClient', () => {
 
       await expect(
         userClient.processFederatedSignInTokens('dummy_url'),
-      ).rejects.toThrowError(AuthenticationError)
+      ).rejects.toThrow(AuthenticationError)
     })
   })
 
   describe('getSubject()', () => {
     it('should complete successfully', async () => {
       const now = Date.now()
-      let signOptions: jws.SignOptions = {
+      let signOptions: SignOptions = {
         header: { alg: 'RS256', kid },
         payload: {
           jti: '123',
@@ -212,7 +212,7 @@ describe('SudoUserClient', () => {
         privateKey: privateKey,
       }
 
-      const token = jws.sign(signOptions)
+      const token = await jwt.sign(signOptions)
 
       when(sudoKeyManagerMock.getPassword(apiKeyNames.idToken)).thenResolve(
         toArrayBuffer(token),
@@ -258,9 +258,9 @@ describe('SudoUserClient', () => {
       )
       when(identityProviderMock.refreshTokens('refresh_token')).thenReject()
 
-      await expect(
-        userClient.refreshTokens('refresh_token'),
-      ).rejects.toThrowError(AuthenticationError)
+      await expect(userClient.refreshTokens('refresh_token')).rejects.toThrow(
+        AuthenticationError,
+      )
     })
   })
 
@@ -328,7 +328,7 @@ describe('SudoUserClient', () => {
     })
 
     it('should fail if not signed in', async () => {
-      await expect(userClient.signOut()).rejects.toThrowError(NotSignedInError)
+      await expect(userClient.signOut()).rejects.toThrow(NotSignedInError)
     })
   })
 
@@ -360,9 +360,7 @@ describe('SudoUserClient', () => {
     })
 
     it('should fail if not signed in', async () => {
-      await expect(userClient.globalSignOut()).rejects.toThrowError(
-        NotSignedInError,
-      )
+      await expect(userClient.globalSignOut()).rejects.toThrow(NotSignedInError)
     })
   })
 
@@ -380,7 +378,7 @@ describe('SudoUserClient', () => {
       )
       userClient.setAuthUI(authUI)
 
-      expect(() => userClient.presentSignOutUI()).toThrowError(
+      expect(() => userClient.presentSignOutUI()).toThrow(
         new Error('window is not defined'),
       )
     })
@@ -438,10 +436,10 @@ describe('SudoUserClient', () => {
 
       const token = authInfo.encode()
 
-      const decoded: any = jws.decode(token)
+      const decoded: any = jwt.decode(token)
       expect(decoded.header['kid']).toBe('dummy_key_id')
 
-      const verified: any = jws.verify(token, 'RS256', keyPair.publicKey)
+      const verified: any = await jwt.verify(token, 'RS256', keyPair.publicKey)
       expect(verified).toBeTruthy()
 
       const authUIMock: CognitoAuthUI = mock()
@@ -515,7 +513,7 @@ describe('SudoUserClient', () => {
 
       await expect(
         userClient.signInWithAuthenticationProvider(authenticationProvider),
-      ).rejects.toThrowError(AuthenticationError)
+      ).rejects.toThrow(AuthenticationError)
     })
   })
 

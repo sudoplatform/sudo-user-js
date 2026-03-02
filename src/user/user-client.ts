@@ -1,5 +1,5 @@
 /*
- * Copyright © 2023 Anonyome Labs, Inc. All rights reserved.
+ * Copyright © 2026 Anonyome Labs, Inc. All rights reserved.
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -34,7 +34,7 @@ import {
 } from './identity-provider'
 import { AuthenticationTokens, SudoUserClient } from './user-client-interface'
 import { userKeyNames } from './user-key-names'
-import * as jws from 'jws'
+import { jwt } from '../utils/jwt'
 import { parseToken } from '../utils/parse-token'
 
 export interface SudoUserOptions {
@@ -447,7 +447,7 @@ export class DefaultSudoUserClient implements SudoUserClient {
 
   private getTokenClaim(token: string, name: string): string | undefined {
     let claim = undefined
-    const decoded: any = jws.decode(token)
+    const decoded: any = jwt.decode(token)
     if (decoded && decoded.payload) {
       const payload = parseToken(decoded.payload)
       claim = payload[name]
@@ -480,7 +480,7 @@ export class DefaultSudoUserClient implements SudoUserClient {
       authTokens.refreshToken,
     )
 
-    const decoded: any = jws.decode(authTokens.idToken)
+    const decoded: any = jwt.decode(authTokens.idToken)
 
     if (decoded && decoded.payload) {
       const payload = parseToken(decoded.payload)

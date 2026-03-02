@@ -11,7 +11,7 @@ import {
   SudoKeyManager,
 } from '@sudoplatform/sudo-common'
 import * as uuid from 'uuid'
-import * as jws from 'jws'
+import { jwt } from '../utils/jwt'
 import { cryptoProvider } from '../runtimes/node/node-crypto'
 
 export interface PublicKey {
@@ -109,14 +109,13 @@ export class DefaultKeyManager implements KeyManager {
     //PEM encode private key
     const signingKey = `-----BEGIN PRIVATE KEY-----\n${base64encoded}\n-----END PRIVATE KEY-----`
 
-    const jwt = jws.sign({
+    const token = await jwt.sign({
       header: { alg: 'RS256', kid: keyId },
       payload,
       privateKey: signingKey,
-      encoding: 'utf8',
     })
 
-    return jwt
+    return token
   }
 
   /**

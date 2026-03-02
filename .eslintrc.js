@@ -42,6 +42,7 @@ module.exports = {
     {
       files: [
         'test/**/*.spec.ts',
+        'test/**/__mocks__/**/*.ts',
       ],
       parser: '@typescript-eslint/parser',
       parserOptions: {

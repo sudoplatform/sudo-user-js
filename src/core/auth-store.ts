@@ -6,7 +6,7 @@
 
 import { Publisher } from './publisher'
 import { Subscriber } from './subscriber'
-import * as jws from 'jws'
+import { jwt } from '../utils/jwt'
 import { parseToken } from '../utils/parse-token'
 
 type Secret = {
@@ -32,7 +32,7 @@ export class AuthenticationStore implements Store, Publisher {
 
   /** Adds a secret into private _secrets object */
   private async addSecret(keyId: string, secret: Secret): Promise<void> {
-    const key = keyId.substr(keyId.lastIndexOf('.') + 1)
+    const key = keyId.substring(keyId.lastIndexOf('.') + 1)
     this.#secrets[key] = secret
   }
 
@@ -40,10 +40,10 @@ export class AuthenticationStore implements Store, Publisher {
    * Adds a string value into authentication store
    */
   public async setItem(keyId: string, value: string): Promise<void> {
-    const key = keyId.substr(keyId.lastIndexOf('.') + 1)
+    const key = keyId.substring(keyId.lastIndexOf('.') + 1)
     if (key === 'idToken') {
       // Store the token expiry
-      const decoded: any = jws.decode(value)
+      const decoded: any = jwt.decode(value)
       if (decoded && decoded.payload) {
         const payload = parseToken(decoded.payload)
         const tokenExpiry = payload['exp']
@@ -61,7 +61,7 @@ export class AuthenticationStore implements Store, Publisher {
    * Returns a string value from authentication store
    */
   public getItem(keyId: string): string | undefined {
-    const key = keyId.substr(keyId.lastIndexOf('.') + 1)
+    const key = keyId.substring(keyId.lastIndexOf('.') + 1)
     const secret = this.#secrets[key]
     return secret?.type === 'string' ? secret.value : undefined
   }
@@ -70,7 +70,7 @@ export class AuthenticationStore implements Store, Publisher {
    * Removes a secret
    */
   public removeItem(keyId: string): void {
-    const key = keyId.substr(keyId.lastIndexOf('.') + 1)
+    const key = keyId.substring(keyId.lastIndexOf('.') + 1)
     delete this.#secrets[key]
   }
 

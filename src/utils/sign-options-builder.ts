@@ -1,10 +1,10 @@
 /*
- * Copyright © 2023 Anonyome Labs, Inc. All rights reserved.
+ * Copyright © 2026 Anonyome Labs, Inc. All rights reserved.
  *
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as jws from 'jws'
+import { SignOptions } from './jwt'
 import { v4 } from 'uuid'
 
 export function getSignOptions({
@@ -21,9 +21,9 @@ export function getSignOptions({
   keyId: string
   privateKey: string
   attributes?: Record<string, any>
-}): jws.SignOptions {
+}): SignOptions {
   const now = Math.floor(Date.now() / 1000)
-  const signOptions: jws.SignOptions = {
+  const signOptions: SignOptions = {
     header: { alg: 'RS256', kid: keyId },
     payload: {
       aud,
@@ -35,7 +35,6 @@ export function getSignOptions({
       nbf: now,
     },
     privateKey,
-    encoding: 'utf8',
   }
 
   if (attributes) {

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JWT Browser Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .success { background-color: #d4edda; border-color: #c3e6cb; }
+        .error { background-color: #f8d7da; border-color: #f5c6cb; }
+        pre {
+            background-color: #f5f5f5;
+            padding: 10px;
+            border-radius: 3px;
+            overflow-x: auto;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <h1>JWT Browser Compatibility Test</h1>
+    <p>This page tests the JWT implementation in the browser using Web Crypto API.</p>
+    
+    <div class="test-section">
+        <h2>Test Instructions</h2>
+        <ol>
+            <li>Build the project: <code>yarn build:transpile</code></li>
+            <li>Open this file in a browser</li>
+            <li>Click "Run Tests" to test JWT functionality</li>
+        </ol>
+    </div>
+
+    <button onclick="runTests()">Run Tests</button>
+    <button onclick="clearResults()">Clear Results</button>
+
+    <div id="results"></div>
+
+    <script type="module">
+        // Import the unified JWT implementation (jose works in both Node and browser)
+        import { jwt } from '../../lib/utils/jwt.js';
+        
+        window.jwt = jwt;
+        
+        window.runTests = async function() {
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = '<h2>Running Tests...</h2>';
+            
+            try {
+                // Test 1: Decode JWT
+                await testDecode(resultsDiv);
+                
+                // Test 2: Sign and Verify JWT (requires key generation)
+                await testSignAndVerify(resultsDiv);
+                
+                resultsDiv.innerHTML += '<div class="test-section success"><h3>✓ All Tests Passed!</h3></div>';
+            } catch (error) {
+                resultsDiv.innerHTML += `<div class="test-section error"><h3>✗ Test Failed</h3><pre>${error.message}\n${error.stack}</pre></div>`;
+            }
+        };
+        
+        async function testDecode(resultsDiv) {
+            resultsDiv.innerHTML += '<div class="test-section"><h3>Test 1: Decode JWT</h3>';
+            
+            // Sample JWT token (this is a valid JWT structure but with dummy data)
+            const sampleToken = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.signature';
+            
+            const decoded = jwt.decode(sampleToken);
+            
+            if (decoded && decoded.header.alg === 'RS256' && decoded.payload.includes('John Doe')) {
+                resultsDiv.innerHTML += '<p class="success">✓ Decode test passed</p>';
+                resultsDiv.innerHTML += `<pre>${JSON.stringify(decoded, null, 2)}</pre>`;
+            } else {
+                throw new Error('Decode test failed');
+            }
+            
+            resultsDiv.innerHTML += '</div>';
+        }
+        
+        async function testSignAndVerify(resultsDiv) {
+            resultsDiv.innerHTML += '<div class="test-section"><h3>Test 2: Sign and Verify JWT</h3>';
+            resultsDiv.innerHTML += '<p>Generating RSA key pair...</p>';
+            
+            // Generate RSA key pair using Web Crypto API
+            const keyPair = await crypto.subtle.generateKey(
+                {
+                    name: 'RSASSA-PKCS1-v1_5',
+                    modulusLength: 2048,
+                    publicExponent: new Uint8Array([1, 0, 1]),
+                    hash: 'SHA-256',
+                },
+                true,
+                ['sign', 'verify']
+            );
+            
+            // Export keys to PEM format
+            const privateKeyBuffer = await crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
+            const publicKeyBuffer = await crypto.subtle.exportKey('spki', keyPair.publicKey);
+            
+            const privateKeyPem = arrayBufferToPem(privateKeyBuffer, 'PRIVATE KEY');
+            const publicKeyPem = arrayBufferToPem(publicKeyBuffer, 'PUBLIC KEY');
+            
+            resultsDiv.innerHTML += '<p>✓ Key pair generated</p>';
+            
+            // Sign a JWT
+            const header = { alg: 'RS256', typ: 'JWT' };
+            const payload = { sub: 'test-user', name: 'Test User', iat: Date.now() };
+            
+            resultsDiv.innerHTML += '<p>Signing JWT...</p>';
+            const token = await jwt.sign({ header, payload, privateKey: privateKeyPem });
+            
+            resultsDiv.innerHTML += '<p>✓ JWT signed successfully</p>';
+            resultsDiv.innerHTML += `<pre>Token: ${token.substring(0, 50)}...</pre>`;
+            
+            // Verify the JWT
+            resultsDiv.innerHTML += '<p>Verifying JWT...</p>';
+            const isValid = await jwt.verify(token, 'RS256', publicKeyPem);
+            
+            if (isValid) {
+                resultsDiv.innerHTML += '<p class="success">✓ JWT verification passed</p>';
+            } else {
+                throw new Error('JWT verification failed');
+            }
+            
+            // Decode and display
+            const decoded = jwt.decode(token);
+            resultsDiv.innerHTML += '<p>Decoded payload:</p>';
+            resultsDiv.innerHTML += `<pre>${JSON.stringify(JSON.parse(decoded.payload), null, 2)}</pre>`;
+            
+            resultsDiv.innerHTML += '</div>';
+        }
+        
+        function arrayBufferToPem(buffer, label) {
+            const base64 = btoa(String.fromCharCode(...new Uint8Array(buffer)));
+            const pem = `-----BEGIN ${label}-----\n${base64.match(/.{1,64}/g).join('\n')}\n-----END ${label}-----`;
+            return pem;
+        }
+        
+        window.clearResults = function() {
+            document.getElementById('results').innerHTML = '';
+        };
+    </script>
+</body>
+</html>

@@ -17,7 +17,7 @@ import {
 } from '../utils/resolvable-promise'
 import { AuthenticationTokens } from './user-client-interface'
 import { userKeyNames } from './user-key-names'
-import * as jws from 'jws'
+import { jwt } from '../utils/jwt'
 import { parseToken } from '../utils/parse-token'
 
 export interface AuthenticationDetails {
@@ -209,7 +209,7 @@ export class CognitoAuthUI implements AuthUI, Subscriber {
       authTokens.refreshToken,
     )
 
-    const decoded: any = jws.decode(authTokens.idToken)
+    const decoded: any = jwt.decode(authTokens.idToken)
     if (decoded && decoded.payload) {
       const payload = parseToken(decoded.payload)
       const tokenExpiry = payload['exp']

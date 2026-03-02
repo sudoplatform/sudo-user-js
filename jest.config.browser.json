@@ -1,0 +1,17 @@
+{
+  "preset": "ts-jest",
+  "testEnvironment": "jsdom",
+  "testMatch": ["<rootDir>/test/browser/**/*.spec.ts"],
+  "testPathIgnorePatterns": ["/node_modules/", "/lib/", "/cjs/"],
+  "clearMocks": true,
+  "collectCoverageFrom": ["src/utils/jwt.ts", "!**/*.d.ts", "!node_modules/**"],
+  "coverageReporters": ["text", "json-summary"],
+  "coverageDirectory": "<rootDir>/build/coverage-browser",
+  "transformIgnorePatterns": ["/node_modules/(?!(jose)/)"],
+  "transform": {
+    ".*\\.ts$": ["ts-jest", {"tsconfig": "tsconfig.test.json"}]
+  },
+  "moduleNameMapper": {
+    "^jose$": "<rootDir>/test/__mocks__/jose.ts"
+  }
+}

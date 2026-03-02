@@ -5,7 +5,7 @@
  */
 
 import { v4 } from 'uuid'
-import * as jws from 'jws'
+import { jwt } from '../utils/jwt'
 import { getSignOptions } from '../utils/sign-options-builder'
 import { FatalError } from '@sudoplatform/sudo-common'
 import { parseToken } from '../utils/parse-token'
@@ -68,9 +68,9 @@ export class TESTAuthenticationInfo implements AuthenticationInfo {
   }
 
   getUsername(): string {
-    const jwt: any = jws.decode(this.jwt)
-    if (jwt.payload) {
-      const payload = parseToken(jwt.payload)
+    const decoded: any = jwt.decode(this.jwt)
+    if (decoded.payload) {
+      const payload = parseToken(decoded.payload)
       const sub = payload['sub']
       if (sub) {
         return sub
@@ -111,9 +111,9 @@ export class TESTAuthenticationProvider implements AuthenticationProvider {
       attributes: this.attributes,
     })
 
-    const jwt = jws.sign(signOptions)
+    const token = await jwt.sign(signOptions)
 
-    return new TESTAuthenticationInfo(jwt)
+    return new TESTAuthenticationInfo(token)
   }
 
   reset(): void {
@@ -173,9 +173,9 @@ export class LocalAuthenticationProvider implements AuthenticationProvider {
       attributes: this.attributes,
     })
 
-    const jwt = jws.sign(signOptions)
+    const token = await jwt.sign(signOptions)
 
-    return new LocalAuthenticationInfo(jwt, this.username)
+    return new LocalAuthenticationInfo(token, this.username)
   }
 
   reset(): void {
