@@ -22,6 +22,8 @@ export {
 } from './user/auth-provider'
 
 export * from './user/error'
+export { SudoPlatformSignInCallback } from './user/sign-in-callback'
+export { SignInGuard } from './user/sign-in-guard'
 
 /*
  * Private interfaces for support for other Sudo Platform
