@@ -125,6 +125,31 @@
       "until": 1772584573,
       "untilISO": "2026-03-04T00:36:13Z",
       "reason": "minimatch - transitive dependency, we dont use the vulnerable functionality and waiting for patch"
+    },
+    "1115538": {
+      "until": 1780015846,
+      "untilISO": "2026-05-29T00:50:46Z",
+      "reason": "handlebars transitive via ts-jest, no fix available"
+    },
+    "1115539": {
+      "until": 1780015846,
+      "untilISO": "2026-05-29T00:50:46Z",
+      "reason": "handlebars transitive via ts-jest, no fix available"
+    },
+    "1115544": {
+      "until": 1780015846,
+      "untilISO": "2026-05-29T00:50:46Z",
+      "reason": "handlebars transitive via ts-jest, no fix available"
+    },
+    "1115588": {
+      "until": 1780015846,
+      "untilISO": "2026-05-29T00:50:46Z",
+      "reason": "handlebars transitive via ts-jest, no fix available"
+    },
+    "1117066": {
+      "until": 1780015846,
+      "untilISO": "2026-05-29T00:50:46Z",
+      "reason": "immutable transitive via @ardatan/relay-compiler, pinned at 3.7.6"
     }
   }
 }
