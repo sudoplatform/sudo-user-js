@@ -1,6 +1,7 @@
 import {
   AuthenticationError,
   DefaultConfigurationManager,
+  KeyNotFoundError,
   NotAuthorizedError,
   NotSignedInError,
 } from '@sudoplatform/sudo-common'
@@ -10,7 +11,10 @@ import {
   LocalAuthenticationProvider,
   TESTAuthenticationProvider,
 } from '../../src/user/auth-provider'
-import { AlreadyRegisteredError } from '../../src/user/error'
+import {
+  AlreadyRegisteredError,
+  AlreadySignedInError,
+} from '../../src/user/error'
 import { DefaultSudoUserClient } from '../../src/user/user-client'
 import fs from 'fs'
 import { Config } from '../../src/core/sdk-config'
@@ -256,6 +260,96 @@ describe('SudoUserClient', () => {
       )
 
       // Deregister
+      await userClient.deregister()
+      expect(await userClient.isRegistered()).toBeFalsy()
+
+      // Reset the client internal state
+      await userClient.reset()
+      expect(await userClient.isSignedIn()).toBeFalsy()
+    }, 30000)
+  })
+
+  describe('signInViaAssumption()', () => {
+    it('should complete successfully when username is present', async () => {
+      const username = 'dummy_username'
+      const newIdToken = 'dummy_id_token'
+
+      await userClient.signInViaAssumption(username, newIdToken)
+
+      await expect(userClient.getIdToken()).resolves.toBe(newIdToken)
+      // The key manager cannot round-trip an empty-string secret, so the
+      // access/refresh tokens are left uncached (not merely empty).
+      await expect(userClient.getAccessToken()).rejects.toThrow(
+        KeyNotFoundError,
+      )
+      await expect(userClient.getRefreshToken()).rejects.toThrow(
+        KeyNotFoundError,
+      )
+      await expect(userClient.getUserName()).resolves.toBe(username)
+      await expect(userClient.isRegistered()).resolves.toBe(true)
+      await expect(userClient.isSignedIn()).resolves.toBe(false)
+
+      // Reset local state so it doesn't leak into subsequent tests.
+      await userClient.reset()
+    })
+
+    it('should fail with AlreadySignedInError if the client is already signed in', async () => {
+      await registerAndSignIn()
+
+      const idToken = await userClient.getIdToken()
+      if (!idToken) {
+        fail('idToken undefined')
+      }
+
+      await expect(
+        userClient.signInViaAssumption('dummy_username', idToken),
+      ).rejects.toThrow(AlreadySignedInError)
+
+      // Deregister
+      await userClient.deregister()
+      expect(await userClient.isRegistered()).toBeFalsy()
+
+      // Reset the client internal state
+      await userClient.reset()
+      expect(await userClient.isSignedIn()).toBeFalsy()
+    }, 30000)
+
+    it('should sign in as an existing user when called after registering', async () => {
+      await registerAndSignIn()
+
+      const uid = await userClient.getUserName()
+      const idToken = await userClient.getIdToken()
+      if (!uid || !idToken) {
+        fail('uid or idToken undefined')
+      }
+
+      // Locally sign out (without deregistering) to simulate a device that
+      // lost its session but still knows the username, then re-inject the
+      // same (real, still-valid) username and ID token to simulate an ID
+      // token obtained externally, e.g. from a previously cached session.
+      await userClient.clearAuthenticationTokens()
+      await userClient.signInViaAssumption(uid, idToken)
+
+      await expect(userClient.getIdToken()).resolves.toBe(idToken)
+      // The key manager cannot round-trip an empty-string secret, so the
+      // access/refresh tokens are left uncached (not merely empty).
+      await expect(userClient.getAccessToken()).rejects.toThrow(
+        KeyNotFoundError,
+      )
+      await expect(userClient.getRefreshToken()).rejects.toThrow(
+        KeyNotFoundError,
+      )
+      await expect(userClient.getUserName()).resolves.toBe(uid)
+      await expect(userClient.isSignedIn()).resolves.toBe(false)
+
+      // getLatestAuthToken() should return the injected ID token directly
+      // since there is no refresh token to fall back on, proving it is
+      // usable to authenticate requests even without a full sign-in session.
+      await expect(userClient.getLatestAuthToken()).resolves.toBe(idToken)
+
+      // Restore a real session using the stored private key so the user can be
+      // deregistered via the backend rather than just erasing local state.
+      await userClient.signInWithKey()
       await userClient.deregister()
       expect(await userClient.isRegistered()).toBeFalsy()
 

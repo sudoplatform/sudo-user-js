@@ -105,8 +105,7 @@ export type RegisterFederatedIdMutationVariables = Exact<{
 export type RegisterFederatedIdMutation = {
   __typename?: 'Mutation'
   registerFederatedId?:
-    | { __typename?: 'FederatedId'; identityId: string }
-    | undefined
+    { __typename?: 'FederatedId'; identityId: string } | undefined
 }
 
 export type ResetMutationVariables = Exact<{ [key: string]: never }>

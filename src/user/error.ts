@@ -24,6 +24,15 @@ export class AlreadyRegisteredError extends UserError {
 }
 
 /**
+ * Indicates the user associated with the client is already signed in.
+ */
+export class AlreadySignedInError extends UserError {
+  constructor() {
+    super('User is already signed in.')
+  }
+}
+
+/**
  * Indicates the configuration related to Identity Service is not found. This may indicate that Identity Service
  * is not deployed into your runtime instance or the config file that
  * you are using is invalid.

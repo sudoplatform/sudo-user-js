@@ -11,6 +11,7 @@ import {
   anyString,
   anything,
   verify,
+  capture,
 } from 'ts-mockito'
 import { generateKeyPairSync } from 'crypto'
 import { apiKeyNames } from '../../src/core/api-key-names'
@@ -24,6 +25,7 @@ import {
 import { generateKeyPair } from 'crypto'
 import { promisify } from 'util'
 import { LocalAuthenticationProvider } from '../../src/user/auth-provider'
+import { AlreadySignedInError } from '../../src/user/error'
 import { ApiClient } from '../../src/client/apiClient'
 import { DefaultKeyManager } from '../../src/core/key-manager'
 import { userKeyNames } from '../../src/user/user-key-names'
@@ -232,6 +234,73 @@ describe('SudoUserClient', () => {
     })
   })
 
+  describe('signInViaAssumption()', () => {
+    const decodeCall = (callIndex: number): [string, string] => {
+      const [buffer, keyId] = capture(
+        sudoKeyManagerMock.addPassword,
+      ).byCallIndex(callIndex)
+      return [new TextDecoder().decode(buffer), keyId]
+    }
+
+    it('should complete successfully before a user is registered', async () => {
+      await expect(
+        userClient.signInViaAssumption('new_user', 'new_id_token'),
+      ).resolves.toBeUndefined()
+
+      // The access/refresh tokens are left empty, and the key manager cannot
+      // round-trip an empty-string secret, so only uid and idToken are stored.
+      verify(sudoKeyManagerMock.addPassword(anything(), anything())).times(2)
+
+      const storedValues = [0, 1].map(decodeCall)
+
+      expect(storedValues).toContainEqual(['new_user', userKeyNames.userId])
+      expect(storedValues).toContainEqual(['new_id_token', apiKeyNames.idToken])
+    })
+
+    it('should overwrite any previously cached user name', async () => {
+      when(sudoKeyManagerMock.getPassword(userKeyNames.userId)).thenResolve(
+        toArrayBuffer('test_user'),
+      )
+
+      await userClient.signInViaAssumption('new_user', 'new_id_token')
+
+      verify(sudoKeyManagerMock.addPassword(anything(), anything())).times(2)
+
+      const storedValues = [0, 1].map(decodeCall)
+
+      expect(storedValues).toContainEqual(['new_user', userKeyNames.userId])
+      expect(storedValues).toContainEqual(['new_id_token', apiKeyNames.idToken])
+    })
+
+    it('should fail with AlreadySignedInError if the client is already signed in', async () => {
+      when(sudoKeyManagerMock.getPassword(apiKeyNames.idToken)).thenResolve(
+        toArrayBuffer('dummy_id_token'),
+      )
+      when(sudoKeyManagerMock.getPassword(apiKeyNames.accessToken)).thenResolve(
+        toArrayBuffer('dummy_access_token'),
+      )
+      when(
+        sudoKeyManagerMock.getPassword(apiKeyNames.refreshToken),
+      ).thenResolve(toArrayBuffer('dummy_refresh_token'))
+      when(sudoKeyManagerMock.getPassword(apiKeyNames.tokenExpiry)).thenResolve(
+        toArrayBuffer(Number(new Date().getTime() + 60 * 1000).toString()),
+      )
+      when(
+        sudoKeyManagerMock.getPassword(apiKeyNames.refreshTokenExpiry),
+      ).thenResolve(
+        toArrayBuffer(
+          Number(new Date().getTime() + 60 * 60 * 1000 + 10000).toString(),
+        ),
+      )
+
+      await expect(
+        userClient.signInViaAssumption('new_user', 'new_id_token'),
+      ).rejects.toThrow(AlreadySignedInError)
+
+      verify(sudoKeyManagerMock.addPassword(anything(), anything())).never()
+    })
+  })
+
   describe('refreshTokens()', () => {
     it('should complete successfully', async () => {
       when(sudoKeyManagerMock.getPassword(userKeyNames.userId)).thenResolve(
@@ -309,6 +378,43 @@ describe('SudoUserClient', () => {
         toArrayBuffer('100'),
       )
       when(identityProviderMock.refreshTokens('refresh_token')).thenReject()
+
+      const empty = ''
+      const idToken = await userClient.getLatestAuthToken()
+      expect(idToken).toBe(empty)
+    })
+
+    it('should return the ID token when only an ID token is present and it has not expired', async () => {
+      const tokenExpiry = new Date().getTime() + 3600000
+      const validTokenExpiry = tokenExpiry / 1000
+
+      when(sudoKeyManagerMock.getPassword(apiKeyNames.idToken)).thenResolve(
+        toArrayBuffer('dummy_id_token'),
+      )
+      when(
+        sudoKeyManagerMock.getPassword(apiKeyNames.refreshToken),
+      ).thenResolve()
+      when(sudoKeyManagerMock.getPassword(apiKeyNames.tokenExpiry)).thenResolve(
+        toArrayBuffer(validTokenExpiry.toString()),
+      )
+
+      const idToken = await userClient.getLatestAuthToken()
+      expect(idToken).toBe('dummy_id_token')
+    })
+
+    it('should return empty token when only an ID token is present but it has expired', async () => {
+      const tokenExpiry = new Date().getTime() - 3600000
+      const expiredTokenExpiry = tokenExpiry / 1000
+
+      when(sudoKeyManagerMock.getPassword(apiKeyNames.idToken)).thenResolve(
+        toArrayBuffer('dummy_id_token'),
+      )
+      when(
+        sudoKeyManagerMock.getPassword(apiKeyNames.refreshToken),
+      ).thenResolve()
+      when(sudoKeyManagerMock.getPassword(apiKeyNames.tokenExpiry)).thenResolve(
+        toArrayBuffer(expiredTokenExpiry.toString()),
+      )
 
       const empty = ''
       const idToken = await userClient.getLatestAuthToken()

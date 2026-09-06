@@ -103,6 +103,18 @@ export interface SudoUserClient {
    */
   setUserName(name: string): Promise<void>
   /**
+   * Signs in as the specified user by assuming an ID token obtained
+   * externally, e.g. from another Sudo Platform client acting on this
+   * user's behalf. Unlike the other sign in methods, no access or refresh
+   * token is cached, so the assumed ID token cannot be refreshed once it
+   * expires and *isSignedIn* will return *false*.
+   *
+   * @param username user name of the user being signed in as.
+   * @param idToken ID token to assume.
+   * @throws {@link AlreadySignedInError} if the client is already signed in.
+   */
+  signInViaAssumption(username: string, idToken: string): Promise<void>
+  /**
    * Returns the subject of the user associated with this client.
    * Note: This is an internal method used by other Sudo platform SDKs.
    *

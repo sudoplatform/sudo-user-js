@@ -27,7 +27,7 @@ import { AuthenticationStore } from '../core/auth-store'
 import { DefaultKeyManager, PublicKey } from '../core/key-manager'
 import { Config, getIdentityServiceConfig } from '../core/sdk-config'
 import { AuthUI, CognitoAuthUI } from './auth'
-import { AlreadyRegisteredError } from './error'
+import { AlreadyRegisteredError, AlreadySignedInError } from './error'
 import {
   CognitoUserPoolIdentityProvider,
   IdentityProvider,
@@ -186,6 +186,21 @@ export class DefaultSudoUserClient implements SudoUserClient {
     await this.keyManager.addString(userKeyNames.userId, name)
   }
 
+  public async signInViaAssumption(
+    username: string,
+    idToken: string,
+  ): Promise<void> {
+    if (await this.isSignedIn()) {
+      throw new AlreadySignedInError()
+    }
+    await this.storeTokens(username, {
+      idToken,
+      accessToken: '',
+      refreshToken: '',
+      tokenExpiry: 0,
+    })
+  }
+
   public async getUserClaim(name: string): Promise<any | undefined> {
     const idToken = await this.getIdToken()
     if (!idToken) return undefined
@@ -240,36 +255,38 @@ export class DefaultSudoUserClient implements SudoUserClient {
   }
 
   public async getLatestAuthToken(): Promise<string> {
-    try {
-      const idToken = await this.getIdToken()
-      const refreshToken = await this.getRefreshToken()
-      const expiry = await this.getTokenExpiry()
+    // Each token is looked up independently since the key manager throws
+    // KeyNotFoundError for any one of them that isn't cached, e.g. when only
+    // an ID token has been set via signInViaAssumption() with no refresh token.
+    const idToken = await this.getIdToken().catch(() => undefined)
+    const refreshToken = await this.getRefreshToken().catch(() => undefined)
+    const expiry = await this.getTokenExpiry().catch(() => undefined)
 
-      if (idToken && refreshToken && expiry) {
-        if (expiry.getTime() > new Date().getTime() + 600 * 1000) {
-          return idToken
-        } else {
-          try {
-            const authTokens = await this.refreshTokens(refreshToken)
-            return authTokens.idToken
-          } catch (error) {
-            this.logger.info('getLatestAuthToken: Token refresh failed', {
-              error,
-            })
-            // return an empty id token
-            return ''
-          }
-        }
-      } else {
-        // If tokens are missing then it's likely due to the client not being signed in.
-        // Return an empty id token.
-        return ''
-      }
-    } catch {
-      // The key manager throws a KeyNotFoundError if an item is not found
-      // which would indicate that the client is likely not signed in.
+    if (!idToken || !expiry) {
+      // If tokens are missing then it's likely due to the client not being signed in.
       // Return an empty id token.
       return ''
+    }
+
+    if (!refreshToken) {
+      // No refresh token is cached, e.g. an ID token set directly via signInViaAssumption().
+      // It cannot be refreshed, so return it as-is as long as it hasn't expired.
+      return expiry.getTime() > new Date().getTime() ? idToken : ''
+    }
+
+    if (expiry.getTime() > new Date().getTime() + 600 * 1000) {
+      return idToken
+    } else {
+      try {
+        const authTokens = await this.refreshTokens(refreshToken)
+        return authTokens.idToken
+      } catch (error) {
+        this.logger.info('getLatestAuthToken: Token refresh failed', {
+          error,
+        })
+        // return an empty id token
+        return ''
+      }
     }
   }
 
@@ -471,14 +488,21 @@ export class DefaultSudoUserClient implements SudoUserClient {
 
     await this.keyManager.addString(userKeyNames.userId, uid)
     await this.keyManager.addString(apiKeyNames.idToken, authTokens.idToken)
-    await this.keyManager.addString(
-      apiKeyNames.accessToken,
-      authTokens.accessToken,
-    )
-    await this.keyManager.addString(
-      apiKeyNames.refreshToken,
-      authTokens.refreshToken,
-    )
+    // The key manager cannot round-trip an empty-string secret, so only
+    // persist the access/refresh tokens when a real value is provided
+    // (e.g. not when only an ID token was set via signInViaAssumption()).
+    if (authTokens.accessToken) {
+      await this.keyManager.addString(
+        apiKeyNames.accessToken,
+        authTokens.accessToken,
+      )
+    }
+    if (authTokens.refreshToken) {
+      await this.keyManager.addString(
+        apiKeyNames.refreshToken,
+        authTokens.refreshToken,
+      )
+    }
 
     const decoded: any = jwt.decode(authTokens.idToken)
 
