@@ -90,8 +90,9 @@ export class CognitoAuthUI implements AuthUI, Subscriber {
     auth.useCodeGrantFlow()
 
     auth.userhandler = {
-      onSuccess: (result) => {
-        this.logger.info('Successfully signed in.', { result })
+      // The session holds the ID, access and refresh tokens, so never log it.
+      onSuccess: () => {
+        this.logger.info('Successfully signed in.')
       },
 
       onFailure: (error) => {
